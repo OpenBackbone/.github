@@ -65,12 +65,16 @@ jobs:
           - suite: pudu-real-embed
             workspaces: "pudu -> target"
     steps:
-      - if: github.event_name == 'workflow_call'
-        name: Validate pinned harness_ref SHA
+      - name: Validate pinned harness_ref SHA
         env:
           HARNESS_REF: ${{ inputs.harness_ref }}
+          REPO: ${{ github.repository }}
         run: |
-          if [[ ! "$HARNESS_REF" =~ ^[0-9a-f]{40}$ ]]; then
+          if [ "$REPO" != "OpenBackbone/.github" ] && [ -z "$HARNESS_REF" ]; then
+            echo "::error::harness_ref is required when called from another repository"
+            exit 1
+          fi
+          if [ -n "$HARNESS_REF" ] && [[ ! "$HARNESS_REF" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::harness_ref must be a full 40-hex commit SHA matching the pinned workflow"
             exit 1
           fi
