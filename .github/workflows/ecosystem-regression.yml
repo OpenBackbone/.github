@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      harness_ref:
+        description: Full 40-hex commit SHA of OpenBackbone/.github matching the pinned workflow
+        type: string
+        required: true
       otti_ref:
         description: Ref of OpenBackbone/otti to test
         type: string
@@ -61,9 +65,19 @@ jobs:
           - suite: pudu-real-embed
             workspaces: "pudu -> target"
     steps:
+      - if: github.event_name == 'workflow_call'
+        name: Validate pinned harness_ref SHA
+        env:
+          HARNESS_REF: ${{ inputs.harness_ref }}
+        run: |
+          if [[ ! "$HARNESS_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::harness_ref must be a full 40-hex commit SHA matching the pinned workflow"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: OpenBackbone/.github
+          ref: ${{ inputs.harness_ref || github.sha }}
           path: dot-github
           persist-credentials: false
       - if: matrix.suite == 'schema-render-parity'

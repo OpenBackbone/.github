@@ -29,15 +29,22 @@ if [ -n "$full_tags" ] && [ "$full_tags" != "--full-tags" ]; then
   echo "error: unknown option: ${full_tags}" >&2
   exit 2
 fi
+if [ -z "$dest_dir" ] || [[ "$dest_dir" == -* ]]; then
+  echo "error: invalid destination directory: ${dest_dir}" >&2
+  exit 2
+fi
+if [ -e "$dest_dir" ]; then
+  echo "error: destination already exists: ${dest_dir}" >&2
+  exit 2
+fi
 
-rm -rf "$dest_dir"
-git init -q "$dest_dir"
-git -C "$dest_dir" remote add origin "https://github.com/OpenBackbone/${repo_name}.git"
+git init -q -- "$dest_dir"
+git -C "$dest_dir" remote add -- origin "https://github.com/OpenBackbone/${repo_name}.git"
 
 if [ "$full_tags" = "--full-tags" ]; then
-  git -C "$dest_dir" fetch -q --tags origin "$git_ref"
+  git -C "$dest_dir" fetch -q --tags -- origin "$git_ref"
 else
-  git -C "$dest_dir" fetch -q --depth 1 origin "$git_ref"
+  git -C "$dest_dir" fetch -q --depth 1 -- origin "$git_ref"
 fi
 git -C "$dest_dir" checkout -q --detach FETCH_HEAD
 echo "Checked out OpenBackbone/${repo_name} @ $(git -C "$dest_dir" rev-parse --short HEAD) (ref ${git_ref})"

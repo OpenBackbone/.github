@@ -34,10 +34,11 @@ fetch_suite() {
       ;;
     otti-upgrade-rollback)
       "${script_dir}/clone-repo.sh" otti "$otti_ref" otti-new --full-tags
-      local latest_tag
-      latest_tag="$(git -C otti-new tag -l 'v*.*.*' --sort=-v:refname | head -n 1)"
+      local all_tags latest_tag
+      all_tags="$(git -C otti-new tag -l 'v*.*.*' --sort=-v:refname)"
+      latest_tag="$(printf '%s\n' "$all_tags" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
       if [ -z "$latest_tag" ]; then
-        echo "error: no v*.*.* release tags found in OpenBackbone/otti" >&2
+        echo "error: no stable vX.Y.Z release tags found in OpenBackbone/otti" >&2
         exit 1
       fi
       echo "Using baseline release tag: ${latest_tag}"
