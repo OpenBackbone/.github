@@ -72,15 +72,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - env:
-          WORKSPACE: ${{ inputs.workspace }}
-        run: |
-          set -euo pipefail
-          if [ "$WORKSPACE" = "true" ]; then
-            cargo clippy --workspace --all-targets --locked
-          else
-            cargo clippy --all-targets --locked
-          fi
+      - name: Run clippy
+        run: cargo clippy ${{ inputs.workspace && '--workspace' || '' }} --all-targets --locked
 
   test:
     runs-on: ubuntu-latest
@@ -89,22 +82,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - env:
-          WORKSPACE: ${{ inputs.workspace }}
-          RUN_DOC: ${{ inputs.doc }}
-        run: |
-          set -euo pipefail
-          if [ "$WORKSPACE" = "true" ]; then
-            cargo test --workspace --locked
-            if [ "$RUN_DOC" = "true" ]; then
-              cargo doc --workspace --no-deps --locked
-            fi
-          else
-            cargo test --locked
-            if [ "$RUN_DOC" = "true" ]; then
-              cargo doc --no-deps --locked
-            fi
-          fi
+      - name: Run tests
+        run: cargo test ${{ inputs.workspace && '--workspace' || '' }} --locked
+      - name: Build docs
+        if: ${{ inputs.doc }}
+        run: cargo doc ${{ inputs.workspace && '--workspace' || '' }} --no-deps --locked
 
   test-macos:
     if: ${{ inputs.macos }}
@@ -114,15 +96,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - env:
-          WORKSPACE: ${{ inputs.workspace }}
-        run: |
-          set -euo pipefail
-          if [ "$WORKSPACE" = "true" ]; then
-            cargo test --workspace --locked
-          else
-            cargo test --locked
-          fi
+      - name: Run macOS tests
+        run: cargo test ${{ inputs.workspace && '--workspace' || '' }} --locked
 
   deny:
     if: ${{ inputs.deny }}
