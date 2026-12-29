@@ -25,7 +25,7 @@ jobs:
           ruby -ryaml -e '
             sha_pin = /\A[^\/]+\/[^@]+@[0-9a-f]{40}\z/
             errors = []
-            Dir.glob(".github/workflows/*.yml").sort.each do |path|
+            Dir.glob(".github/workflows/*.{yml,yaml}").sort.each do |path|
               data = YAML.safe_load(File.read(path))
               unless data.is_a?(Hash) && data.key?("jobs")
                 errors << "#{path}: missing jobs mapping"
