@@ -1,0 +1,111 @@
+name: rust-ci
+
+on:
+  workflow_call:
+    inputs:
+      workspace:
+        description: Run cargo commands with --workspace and check crates/*/src
+        type: boolean
+        default: false
+      macos:
+        description: Also run cargo test on macos-latest
+        type: boolean
+        default: false
+      deny:
+        description: Run cargo-deny check
+        type: boolean
+        default: true
+      doc:
+        description: Run cargo doc --no-deps --locked
+        type: boolean
+        default: true
+      rust-version:
+        description: Rust toolchain version for cargo-deny-action
+        type: string
+        default: "1.100.1"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  RUSTDOCFLAGS: -D warnings
+
+# Actions are pinned to commit SHAs; the comment names the release.
+# The toolchain comes from rust-toolchain.toml through the runner's rustup.
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo fmt --all --check
+
+  test-layout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reject inline tests under src/
+        env:
+          WORKSPACE: ${{ inputs.workspace }}
+        run: |
+          set -euo pipefail
+          if [ "$WORKSPACE" = "true" ]; then
+            shopt -s nullglob
+            crates=(crates/*/)
+            test "${#crates[@]}" -gt 0
+            for crate in "${crates[@]}"; do
+              test -d "${crate}src" && ! grep -rnE '#\[(cfg\([^]]*\btest\b|test\])' "${crate}src" || exit 1
+            done
+          else
+            test -d src && ! grep -rnE '#\[(cfg\([^]]*\btest\b|test\])' src
+          fi
+
+  clippy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Run clippy
+        run: cargo clippy ${{ inputs.workspace && '--workspace' || '' }} --all-targets --locked
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Run tests
+        run: cargo test ${{ inputs.workspace && '--workspace' || '' }} --locked
+      - name: Build docs
+        if: ${{ inputs.doc }}
+        run: cargo doc ${{ inputs.workspace && '--workspace' || '' }} --no-deps --locked
+
+  test-macos:
+    if: ${{ inputs.macos }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Run macOS tests
+        run: cargo test ${{ inputs.workspace && '--workspace' || '' }} --locked
+
+  deny:
+    if: ${{ inputs.deny }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          rust-version: ${{ inputs.rust-version }}

@@ -1,0 +1,68 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned to commit SHAs; the comment names the release.
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate workflow YAML and action SHA pinning
+        run: |
+          ruby -ryaml -e '
+            sha_pin = /\A[^\/]+\/[^@]+@[0-9a-f]{40}\z/
+            errors = []
+            Dir.glob(".github/workflows/*.{yml,yaml}").sort.each do |path|
+              data = YAML.safe_load(File.read(path))
+              unless data.is_a?(Hash) && data.key?("jobs")
+                errors << "#{path}: missing jobs mapping"
+                next
+              end
+              (data["jobs"] || {}).each do |job_name, job|
+                uses = job["uses"]
+                if uses && !uses.start_with?("./") && !sha_pin.match?(uses)
+                  errors << "#{path}:#{job_name}: unpinned reusable workflow #{uses}"
+                end
+                (job["steps"] || []).each do |step|
+                  step_uses = step["uses"]
+                  if step_uses && !step_uses.start_with?("./") && !sha_pin.match?(step_uses)
+                    errors << "#{path}:#{job_name}: unpinned action #{step_uses}"
+                  end
+                end
+              end
+            end
+            unless errors.empty?
+              warn errors.join("\n")
+              exit 1
+            end
+            puts "All workflows valid and SHA-pinned."
+          '
+      - name: Lint shell scripts
+        run: |
+          shopt -s nullglob
+          scripts=(regression/*.sh scripts/*.sh)
+          if [ "${#scripts[@]}" -gt 0 ]; then
+            shellcheck "${scripts[@]}"
+          fi
+
+  ci:
+    if: always()
+    needs: [validate]
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1
+      - run: echo "all checks passed"
