@@ -1,0 +1,33 @@
+name: scorecard
+
+on:
+  workflow_call:
+    inputs:
+      results-file:
+        description: Output path for the SARIF report
+        type: string
+        default: results.sarif
+
+permissions:
+  contents: read
+
+# Actions are pinned to commit SHAs; the comment names the release.
+# Stays read-only so any caller with `contents: read` can run it.
+# To publish results or upload SARIF to Code Scanning, add a caller job
+# granting `id-token: write` / `security-events: write`.
+jobs:
+  analysis:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run OpenSSF Scorecard
+        uses: ossf/scorecard-action@99c09fe975337306107572b4fdf4db224cf8e2f2 # v2.4.3
+        with:
+          results_file: ${{ inputs.results-file }}
+          results_format: sarif
+          publish_results: false
