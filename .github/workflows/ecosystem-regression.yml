@@ -1,0 +1,115 @@
+name: ecosystem-regression
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      harness_ref:
+        description: Full 40-hex commit SHA of OpenBackbone/.github matching the pinned workflow
+        type: string
+        required: true
+      otti_ref:
+        description: Ref of OpenBackbone/otti to test
+        type: string
+        default: main
+      otti_dashboard_ref:
+        description: Ref of OpenBackbone/otti-dashboard to test
+        type: string
+        default: main
+      otti_infra_ref:
+        description: Ref of OpenBackbone/otti-infra to test
+        type: string
+        default: main
+      otti_platform_ref:
+        description: Ref of OpenBackbone/otti-platform to test
+        type: string
+        default: main
+      pudu_ref:
+        description: Ref of OpenBackbone/pudu to test
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ecosystem-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+# Actions are pinned to commit SHAs; the comment names the release.
+jobs:
+  suite:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: schema-render-parity
+            workspaces: "otti-infra -> target"
+          - suite: live-stack-e2e
+            workspaces: |
+              otti -> target
+              otti-dashboard -> target
+              otti-infra -> target
+          - suite: otti-upgrade-rollback
+            workspaces: |
+              otti-old -> target
+              otti-new -> target
+          - suite: pudu-real-embed
+            workspaces: "pudu -> target"
+    steps:
+      - name: Validate pinned harness_ref SHA
+        env:
+          HARNESS_REF: ${{ inputs.harness_ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$REPO" != "OpenBackbone/.github" ] && [ -z "$HARNESS_REF" ]; then
+            echo "::error::harness_ref is required when called from another repository"
+            exit 1
+          fi
+          if [ -n "$HARNESS_REF" ] && [[ ! "$HARNESS_REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::harness_ref must be a full 40-hex commit SHA matching the pinned workflow"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OpenBackbone/.github
+          ref: ${{ inputs.harness_ref || github.sha }}
+          path: dot-github
+          persist-credentials: false
+      - if: matrix.suite == 'schema-render-parity'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Fetch repositories for ${{ matrix.suite }}
+        env:
+          OTTI_REF: ${{ inputs.otti_ref || 'main' }}
+          OTTI_DASHBOARD_REF: ${{ inputs.otti_dashboard_ref || 'main' }}
+          OTTI_INFRA_REF: ${{ inputs.otti_infra_ref || 'main' }}
+          OTTI_PLATFORM_REF: ${{ inputs.otti_platform_ref || 'main' }}
+          PUDU_REF: ${{ inputs.pudu_ref || 'main' }}
+        run: ./dot-github/regression/run-suite.sh fetch "${{ matrix.suite }}"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ${{ matrix.workspaces }}
+          key: ${{ matrix.suite }}
+      - if: matrix.suite == 'pudu-real-embed'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/huggingface
+            ~/.cache/fastembed
+            ~/.cache/pudu
+            .fastembed_cache
+          key: pudu-embed-model-v1-${{ hashFiles('pudu/Cargo.lock') }}
+          restore-keys: |
+            pudu-embed-model-v1-
+      - name: Run ${{ matrix.suite }}
+        run: ./dot-github/regression/run-suite.sh run "${{ matrix.suite }}"

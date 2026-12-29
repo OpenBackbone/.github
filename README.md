@@ -14,6 +14,9 @@ regression checks for [OpenBackbone](https://github.com/OpenBackbone).
   multi-arch GHCR publish workflow.
 - `.github/workflows/advisories.yml` — Reusable weekly `cargo-deny` advisory
   check with deduplicated issue reporting.
+- `.github/workflows/ecosystem-regression.yml` and `regression/` — Nightly and
+  on-demand cross-repo regression suite (`schema-render-parity`,
+  `live-stack-e2e`, `otti-upgrade-rollback`, `pudu-real-embed`).
 
 New Rust repositories start from
 [OpenBackbone/repo-template](https://github.com/OpenBackbone/repo-template).
