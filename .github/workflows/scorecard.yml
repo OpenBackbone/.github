@@ -3,26 +3,23 @@ name: scorecard
 on:
   workflow_call:
     inputs:
-      publish-results:
-        description: Publish results to the OpenSSF Scorecard API (public repos only)
-        type: boolean
-        default: false
-      upload-sarif:
-        description: Upload SARIF results to GitHub Code Scanning
-        type: boolean
-        default: false
+      results-file:
+        description: Output path for the SARIF report
+        type: string
+        default: results.sarif
 
 permissions:
   contents: read
 
 # Actions are pinned to commit SHAs; the comment names the release.
+# Stays read-only so any caller with `contents: read` can run it.
+# To publish results or upload SARIF to Code Scanning, add a caller job
+# granting `id-token: write` / `security-events: write`.
 jobs:
   analysis:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write
-      security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,12 +28,6 @@ jobs:
       - name: Run OpenSSF Scorecard
         uses: ossf/scorecard-action@99c09fe975337306107572b4fdf4db224cf8e2f2 # v2.4.3
         with:
-          results_file: results.sarif
+          results_file: ${{ inputs.results-file }}
           results_format: sarif
-          publish_results: ${{ inputs.publish-results }}
-
-      - name: Upload SARIF results
-        if: ${{ inputs.upload-sarif }}
-        uses: github/codeql-action/upload-sarif@9e8d0789d4a0fa9ceb6b1738f7e269594bdd67f0 # v3.28.9
-        with:
-          sarif_file: results.sarif
+          publish_results: false
