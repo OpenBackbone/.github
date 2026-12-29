@@ -21,7 +21,8 @@ permissions:
 
 # Actions are pinned to commit SHAs; the comment names the release.
 # Enforces CONTRIBUTING.md: every bug-fix PR includes a regression test that
-# passes on the PR head and fails (after compiling) on the base branch.
+# passes on the PR head, compiles on a passing base branch, and fails once
+# replayed onto base.
 jobs:
   verify-regression-test:
     if: >-
@@ -58,7 +59,13 @@ jobs:
           echo "Confirming tests pass on PR head (${HEAD_SHA})."
           bash -euo pipefail -c "$TEST_COMMAND"
 
+          echo "Confirming unmodified base (${BASE_SHA}) passes before replaying PR tests."
           git checkout --detach "$BASE_SHA"
+          if ! bash -euo pipefail -c "$TEST_COMMAND"; then
+            echo "::error::Base commit test suite already fails; cannot attribute failure to the PR regression test."
+            exit 1
+          fi
+
           git checkout "$HEAD_SHA" -- "${changed_tests[@]}"
 
           if [ -n "$COMPILE_COMMAND" ]; then
@@ -74,4 +81,4 @@ jobs:
             echo "::error::Test suite still passed on base commit with PR regression tests; verify the test reproduces the bug."
             exit 1
           fi
-          echo "Confirmed: regression test(s) pass on head and fail on base commit."
+          echo "Confirmed: head passes, base passes unmodified, and replayed test(s) fail on base."
