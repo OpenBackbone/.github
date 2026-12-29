@@ -1,0 +1,57 @@
+name: regression-test-check
+
+on:
+  workflow_call:
+    inputs:
+      test-command:
+        description: Command that runs the repository test suite
+        type: string
+        default: cargo test --locked
+      test-paths:
+        description: Space-separated globs matching test files to replay on base
+        type: string
+        default: tests/**
+
+permissions:
+  contents: read
+
+# Actions are pinned to commit SHAs; the comment names the release.
+# Enforces CONTRIBUTING.md: every bug-fix PR includes a regression test that
+# fails on the base branch and passes with the fix.
+jobs:
+  verify-regression-test:
+    if: >-
+      github.event_name == 'pull_request' && (
+        contains(github.event.pull_request.labels.*.name, 'fix') ||
+        startsWith(github.event.pull_request.title, 'fix:') ||
+        startsWith(github.event.pull_request.title, 'fix(')
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Replay PR test changes against base branch
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TEST_COMMAND: ${{ inputs.test-command }}
+          TEST_PATHS: ${{ inputs.test-paths }}
+        run: |
+          set -euo pipefail
+          read -r -a path_globs <<< "$TEST_PATHS"
+          mapfile -t changed_tests < <(git diff --name-only --diff-filter=AM "$BASE_SHA" "$HEAD_SHA" -- "${path_globs[@]}")
+          if [ "${#changed_tests[@]}" -eq 0 ]; then
+            echo "::error::Bug-fix PR changes no files under (${TEST_PATHS}); add a regression test."
+            exit 1
+          fi
+          git checkout --detach "$BASE_SHA"
+          git checkout "$HEAD_SHA" -- "${changed_tests[@]}"
+          echo "Running tests on base with PR test files (${changed_tests[*]}) — expecting failure."
+          if bash -euo pipefail -c "$TEST_COMMAND"; then
+            echo "::error::Test suite still passed on base commit with PR regression tests; verify the test reproduces the bug."
+            exit 1
+          fi
+          echo "Confirmed: regression test(s) fail on base commit."
